@@ -151,13 +151,88 @@ def verify_solution(activities, problem):
     assert sorted(cut_pieces) == sorted(problem["pieces"]), "Piece quantities do not match demand!"
     return True
 
+#PHASE 3: EA OPERATORS
 
-# --- Quick sanity check (paste below your load_instances calls) ---
-for name, prob in [("Test 1", test_problems[0]), ("Test 2", test_problems[1]), ("Main 395", main_problem)]:
-    identity_chrom = list(range(len(prob["pieces"])))
-    eval_fn = make_decoder(prob, cheapest_bar=True)
-    fast_cost = eval_fn(identity_chrom)
-    acts, full_cost = decode_activities(identity_chrom, prob, cheapest_bar=True)
-    verify_solution(acts, prob)
-    assert abs(fast_cost - full_cost) < 1e-9
-    print(f"{name}: cost={fast_cost:.1f}, bars={len(acts)}, valid=True")
+    # Performs order one crossover on pair of parents, returning two offspring
+def order_one_crossover(parent_1, parent_2):
+  def single_order_one_crossover(parent_1, parent_2, sublist_start,
+                                 sublist_len):
+    offspring = [None]*len(parent_1)
+    
+    # Works out where the end of the sublist should be if the sublist loops
+    # round past the end of the list.
+    sublist_end = sublist_start + sublist_len
+    if sublist_end >= len(parent_1):
+      sublist_end = sublist_end - len(parent_1)
+
+    # Copy sub-list from parent 1 into offspring
+    sublist_pos = sublist_start
+    while sublist_pos != sublist_end:
+      offspring[sublist_pos] = parent_1[sublist_pos]
+      sublist_pos = sublist_pos + 1
+      if sublist_pos == len(parent_1):
+        sublist_pos = 0
+
+    # Get cities which aren't yet in offspring in the order in which they
+    # appear in parent 2, starting at the end of the sub-list copied on the
+    # previous step.
+    remaining_cities = []
+    remainder_pos = sublist_end
+    started = False
+    while not started or remainder_pos != sublist_end:
+      started = True
+      city = parent_2[remainder_pos]
+      if city not in present:
+        remaining_cities.append(city)
+      remainder_pos = remainder_pos + 1
+      if remainder_pos == len(parent_1):
+        remainder_pos = 0
+        
+    # Insert the remaining cities into offspring, starting at the end of the
+    # sub-list from parent 1
+    offspring_pos = sublist_end
+    for city in remaining_cities:
+      offspring[offspring_pos] = city
+      offspring_pos = offspring_pos + 1
+      if offspring_pos == len(parent_1):
+        offspring_pos = 0
+
+    return offspring
+  
+  # Picks the starting point and length of the sublist to be used for order 1
+  # mutation. The length is constrained to be no more than the length of an
+  # individual - 2 as, past this length, the resulting offspring is guaranteed
+  # to be a clone of the parent.
+  sublist_start = random.randint(0,len(parent_1) - 1)
+  sublist_len = random.randint(0,len(parent_1) - 2)
+    
+  offspring_1 = single_order_one_crossover(parent_1,parent_2,sublist_start,
+                                           sublist_len)
+  offspring_2 = single_order_one_crossover(parent_2,parent_1,sublist_start,
+                                           sublist_len)
+  return offspring_1, offspring_2
+
+#!NOVEL!#
+# Performs a inversion mutation on a single offspring, returning the mutated individual 
+# (pg69 Introduction to evolutionary programming)
+def inversion_mutation(offspring):
+  mutated_offspring = offspring.copy()
+  i = random.randint(0,len(offspring)-2)
+  j = random.randint(i+1,len(offspring)-1)
+  #Reverse the slice between index i and j rather than just swapping i and j
+  mutated_offspring[i : j + 1] = mutated_offspring[i : j + 1][::-1]
+  return mutated_offspring
+
+
+
+
+#Tests only runs if this script is the main
+if __name__ == "__main__":
+    for name, prob in [("Test 1", test_problems[0]), ("Test 2", test_problems[1]), ("Main 395", main_problem)]:
+        identity_chrom = list(range(len(prob["pieces"])))
+        eval_fn = make_decoder(prob, cheapest_bar=True)
+        fast_cost = eval_fn(identity_chrom)
+        acts, full_cost = decode_activities(identity_chrom, prob, cheapest_bar=True)
+        verify_solution(acts, prob)
+        assert abs(fast_cost - full_cost) < 1e-9
+        print(f"{name}: cost={fast_cost:.1f}, bars={len(acts)}, valid=True")
