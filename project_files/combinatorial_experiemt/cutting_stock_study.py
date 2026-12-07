@@ -223,7 +223,82 @@ def inversion_mutation(offspring):
   mutated_offspring[i : j + 1] = mutated_offspring[i : j + 1][::-1]
   return mutated_offspring
 
+#PHASE 4: ISLAND
+#Tournament selection
+FUNCTION select_parent(island, island_costs, tournament_size):
+    Pick `tournament_size` random indices from 0 .. len(island) - 1
+    Find the index among those picks with the MINIMUM value in `island_costs`
+    RETURN island[best_index]
 
+#Single island evlution
+FUNCTION evolve_island(island, island_costs, params):
+    1. Pair each individual with its cost and sort ascending (lowest cost first).
+    2. Initialize `next_pop` with DEEP COPIES of the top `elitism_count` individuals.
+    3. WHILE len(next_pop) < len(island):
+           parent_1 = select_parent(island, island_costs, tournament_size)
+           parent_2 = select_parent(island, island_costs, tournament_size)
+
+           IF random() < crossover_prob:
+               child_1, child_2 = order_one_crossover(parent_1, parent_2)
+           ELSE:
+               child_1, child_2 = copy(parent_1), copy(parent_2)
+
+           IF random() < mutation_prob:
+               child_1 = mutation_operator(child_1)
+           IF random() < mutation_prob:
+               child_2 = mutation_operator(child_2)
+
+           Append child_1 to next_pop
+           IF len(next_pop) < len(island):
+               Append child_2 to next_pop
+
+    RETURN next_pop
+
+#Migration
+FUNCTION migrate_islands(islands, all_costs, num_migrants):
+    # STEP 1: Snapshot emigrants from ALL islands BEFORE modifying any island
+    emigrants = empty list
+    FOR each island_idx from 0 to num_islands - 1:
+        Sort individuals in islands[island_idx] by all_costs[island_idx] ascending
+        Save DEEP COPIES of the best `num_migrants` individuals into emigrants[island_idx]
+
+    # STEP 2: Inject into the next island in the ring, replacing its WORST individuals
+    FOR each island_idx from 0 to num_islands - 1:
+        target_idx = (island_idx + 1) MOD num_islands
+        Find indices of the `num_migrants` HIGHEST-cost (worst) individuals in islands[target_idx]
+        Replace those worst slots in islands[target_idx] with emigrants[island_idx]
+    
+#Unified Runner + Logger
+FUNCTION run_ea(problem, evaluate_func, num_islands, island_size, num_generations,
+                migration_interval, num_migrants, seed, ...):
+    1. Seed Python's random generator with `seed` (crucial for reproducible 30-trial runs).
+    2. n_pieces = len(problem["pieces"])
+    3. Create `islands`: a list of `num_islands` sub-lists, each containing `island_size`
+       random permutations of range(n_pieces).
+    4. Create history lists: `best_cost_history`, `mean_cost_history`, `std_cost_history`.
+    5. Track `global_best_solution = None` and `global_best_cost = infinity`.
+
+    6. FOR gen from 0 to num_generations - 1:
+           # Evaluate every individual across all islands
+           all_costs = [[evaluate_func(ind) for ind in island] for island in islands]
+
+           # Flatten all costs to log global convergence & diversity
+           flat_costs = all costs across all islands combined
+           Update global_best_solution and global_best_cost if a lower cost is found
+           Append global_best_cost to best_cost_history
+           Append mean(flat_costs) to mean_cost_history
+           Append std(flat_costs) to std_cost_history   # <-- Direct diversity proxy!
+
+           # Trigger migration on schedule (only when num_islands > 1)
+           IF num_islands > 1 AND migration_interval is not None
+              AND gen > 0 AND gen % migration_interval == 0:
+               migrate_islands(islands, all_costs, num_migrants)
+
+           # Evolve every island independently for 1 generation
+           FOR i from 0 to num_islands - 1:
+               islands[i] = evolve_island(islands[i], all_costs[i], params)
+
+    7. RETURN global_best_solution, global_best_cost, history_dict
 
 
 #Tests only runs if this script is the main
