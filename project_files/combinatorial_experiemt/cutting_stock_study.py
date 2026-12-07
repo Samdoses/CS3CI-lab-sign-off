@@ -1,3 +1,6 @@
+#Import libraries
+import random, statistics, csv, matplotlib.pyplot as plt
+
 #PHASE 1: PROBLEM PARSER - read txt problem file and extracts useful information
 def load_instances(filepath):
     instances = []
