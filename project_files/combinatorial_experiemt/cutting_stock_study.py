@@ -213,6 +213,15 @@ def order_one_crossover(parent_1, parent_2):
                                            sublist_len)
   return offspring_1, offspring_2
 
+# Performs swap mutation on a single offspring, returning the mutated
+# individual
+def swap_mutation(offspring):
+  mutated_offspring = offspring.copy()
+  i = random.randint(0,len(offspring)-2)
+  j = random.randint(i+1,len(offspring)-1)
+  mutated_offspring[i], mutated_offspring[j] = offspring[j], offspring[i]
+  return mutated_offspring
+
 #!NOVEL!#
 # Performs a inversion mutation on a single offspring, returning the mutated individual 
 # (pg69 Introduction to evolutionary programming)
@@ -386,9 +395,16 @@ if __name__ == "__main__":
 
     for seed in range(5):  # Change to range(30) for your final dataset
         sol_base, cost_base, hist_base = run_ea(
-            main_problem, eval_main, num_islands=1, island_size=100,
-            elitism_count=2, num_generations=200, seed=seed
+        main_problem, eval_main,
+        num_islands=1, island_size=100,
+        elitism_count=1,
+        crossover_prob=1.0,
+        mutation_prob=0.7,
+        mutation_operator=swap_mutation,
+        num_generations=200,
+        seed=seed,
         )
+
         sol_novel, cost_novel, hist_novel = run_ea(
             main_problem, eval_main, num_islands=4, island_size=25,
             elitism_count=1, num_generations=200, migration_interval=15,
