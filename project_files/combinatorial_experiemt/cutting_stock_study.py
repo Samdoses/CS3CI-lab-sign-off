@@ -1,5 +1,5 @@
 #Import libraries
-import random, statistics, csv, matplotlib.pyplot as plt
+import random, statistics, csv, math, matplotlib.pyplot as plt
 
 #PHASE 1: PROBLEM PARSER - read txt problem file and extracts useful information
 def load_instances(filepath):
@@ -177,6 +177,7 @@ def order_one_crossover(parent_1, parent_2):
     # appear in parent 2, starting at the end of the sub-list copied on the
     # previous step.
     remaining_cities = []
+    present = set(offspring)
     remainder_pos = sublist_end
     started = False
     while not started or remainder_pos != sublist_end:
@@ -381,11 +382,23 @@ def run_ea(
 
 #Tests only runs if this script is the main
 if __name__ == "__main__":
-    for name, prob in [("Test 1", test_problems[0]), ("Test 2", test_problems[1]), ("Main 395", main_problem)]:
-        identity_chrom = list(range(len(prob["pieces"])))
-        eval_fn = make_decoder(prob, cheapest_bar=True)
-        fast_cost = eval_fn(identity_chrom)
-        acts, full_cost = decode_activities(identity_chrom, prob, cheapest_bar=True)
-        verify_solution(acts, prob)
-        assert abs(fast_cost - full_cost) < 1e-9
-        print(f"{name}: cost={fast_cost:.1f}, bars={len(acts)}, valid=True")
+    eval_main = make_decoder(main_problem, cheapest_bar=True)
+
+    for seed in range(5):  # Change to range(30) for your final dataset
+        sol_base, cost_base, hist_base = run_ea(
+            main_problem, eval_main, num_islands=1, island_size=100,
+            elitism_count=2, num_generations=200, seed=seed
+        )
+        sol_novel, cost_novel, hist_novel = run_ea(
+            main_problem, eval_main, num_islands=4, island_size=25,
+            elitism_count=1, num_generations=200, migration_interval=15,
+            num_migrants=1, seed=seed
+        )
+        print(f"Seed {seed:2d} | Baseline: {cost_base:.1f} | Novel: {cost_novel:.1f}")
+
+    acts_base, _ = decode_activities(sol_base, main_problem, cheapest_bar=True)
+    acts_novel, _ = decode_activities(sol_novel, main_problem, cheapest_bar=True)
+    verify_solution(acts_base, main_problem)
+    verify_solution(acts_novel, main_problem)
+
+    
