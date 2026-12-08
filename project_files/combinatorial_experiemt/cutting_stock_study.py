@@ -1,5 +1,6 @@
 #Import libraries
-import random, statistics, csv, math, matplotlib.pyplot as plt
+import random, statistics, csv, math, matplotlib.pyplot as plt, numpy as np
+from scipy import stats
 
 #PHASE 1: PROBLEM PARSER - read txt problem file and extracts useful information
 def load_instances(filepath):
@@ -387,6 +388,106 @@ def run_ea(
         "std_cost": std_cost_history,
     }
     return global_best_solution, global_best_cost, history
+
+# PHASE 5: 30-TRIAL EXPERIMENT RUNNER, WELCH'S T-TEST & PLOTS
+if __name__ == "__main__":
+    eval_main = make_decoder(main_problem, cheapest_bar=True)
+    num_trials = 30
+    num_gens = 200
+
+    base_costs, novel_costs = [], []
+    base_best_hists, novel_best_hists = [], []
+    base_std_hists, novel_std_hists = [], []
+
+    for seed in range(num_trials):
+        # Baseline EA (Lab ea.py defaults with elitism=1; swap to inversion_mutation/0.3/0.9/elit=2 if matching operators)
+        sol_b, cost_b, hist_b = run_ea(
+            main_problem, eval_main,
+            num_islands=1, island_size=100, elitism_count=1,
+            crossover_prob=1.0, mutation_prob=0.7, mutation_operator=swap_mutation,
+            num_generations=num_gens, seed=seed,
+        )
+        # Novel Island Model EA (4 islands x 25 = 100 total population, identical evaluation budget)
+        sol_n, cost_n, hist_n = run_ea(
+            main_problem, eval_main,
+            num_islands=4, island_size=25, elitism_count=1,
+            crossover_prob=0.9, mutation_prob=0.3, mutation_operator=inversion_mutation,
+            migration_interval=15, num_migrants=1,
+            num_generations=num_gens, seed=seed,
+        )
+
+        # Verify 100% constraint feasibility on every trial's winning solution
+        acts_b, _ = decode_activities(sol_b, main_problem, cheapest_bar=True)
+        acts_n, _ = decode_activities(sol_n, main_problem, cheapest_bar=True)
+        verify_solution(acts_b, main_problem)
+        verify_solution(acts_n, main_problem)
+
+        base_costs.append(cost_b)
+        novel_costs.append(cost_n)
+        base_best_hists.append(hist_b["best_cost"])
+        novel_best_hists.append(hist_n["best_cost"])
+        base_std_hists.append(hist_b["std_cost"])
+        novel_std_hists.append(hist_n["std_cost"])
+        print(f"Trial {seed + 1:2d}/{num_trials} | Baseline: {cost_b:.1f} | Novel: {cost_n:.1f}")
+
+    # 1. Save raw 30-trial results to CSV (ready for LibreOffice Calc / Excel verification)
+    with open("results_30_trials.csv", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["Seed", "Baseline_Cost", "Novel_Island_Cost"])
+        for seed, b, n in zip(range(num_trials), base_costs, novel_costs):
+            writer.writerow([seed, b, n])
+
+    # 2. Summary statistics & two-tailed Welch's t-test
+    t_stat, p_val = stats.ttest_ind(base_costs, novel_costs, equal_var=False)
+    print("\n--- 30-TRIAL SUMMARY (395-Piece Report Instance) ---")
+    print(f"Baseline -> mean={statistics.mean(base_costs):.2f}, std={statistics.stdev(base_costs):.2f}, median={statistics.median(base_costs):.2f}, min={min(base_costs):.1f}, max={max(base_costs):.1f}")
+    print(f"Novel    -> mean={statistics.mean(novel_costs):.2f}, std={statistics.stdev(novel_costs):.2f}, median={statistics.median(novel_costs):.2f}, min={min(novel_costs):.1f}, max={max(novel_costs):.1f}")
+    print(f"Welch's t-test -> t = {t_stat:.4f}, p = {p_val:.6e}")
+
+    # 3. Plot 1: Mean Convergence Curve (+/- 1 SD shaded band)
+    gens = np.arange(num_gens)
+    b_mean, b_std = np.mean(base_best_hists, axis=0), np.std(base_best_hists, axis=0)
+    n_mean, n_std = np.mean(novel_best_hists, axis=0), np.std(novel_best_hists, axis=0)
+
+    plt.figure(figsize=(7, 4.5))
+    plt.plot(gens, b_mean, label="Baseline EA (Panmictic)", color="#D9534F", linewidth=2)
+    plt.fill_between(gens, b_mean - b_std, b_mean + b_std, color="#D9534F", alpha=0.15)
+    plt.plot(gens, n_mean, label="Novel EA (4-Island Model)", color="#2E86C1", linewidth=2)
+    plt.fill_between(gens, n_mean - n_std, n_mean + n_std, color="#2E86C1", alpha=0.15)
+    plt.title("Mean Best Stock Cost vs. Generation (30 Independent Runs)")
+    plt.xlabel("Generation")
+    plt.ylabel("Total Stock Cost (Lower is Better)")
+    plt.legend()
+    plt.grid(True, linestyle="--", alpha=0.4)
+    plt.tight_layout()
+    plt.savefig("convergence.png", dpi=200)
+    plt.close()
+
+    # 4. Plot 2: Side-by-Side Final Cost Boxplot
+    plt.figure(figsize=(6, 4.5))
+    plt.boxplot([base_costs, novel_costs], widths=0.5)
+    plt.xticks([1, 2], ["Baseline EA\n(Panmictic)", "Novel EA\n(4-Island Model)"])
+    plt.title("Distribution of Final Best Stock Costs (30 Independent Runs)")
+    plt.ylabel("Total Stock Cost (Lower is Better)")
+    plt.grid(True, axis="y", linestyle="--", alpha=0.4)
+    plt.tight_layout()
+    plt.savefig("boxplot.png", dpi=200)
+    plt.close()
+
+    # 5. Plot 3 (Bonus): Mean Population Diversity Curve
+    plt.figure(figsize=(7, 4.5))
+    plt.plot(gens, np.mean(base_std_hists, axis=0), label="Baseline EA (Panmictic)", color="#D9534F", linewidth=2)
+    plt.plot(gens, np.mean(novel_std_hists, axis=0), label="Novel EA (4-Island Model)", color="#2E86C1", linewidth=2)
+    plt.title("Mean Population Cost Std. Dev. vs. Generation (30 Runs)")
+    plt.xlabel("Generation")
+    plt.ylabel("Population Cost Std. Dev.")
+    plt.legend()
+    plt.grid(True, linestyle="--", alpha=0.4)
+    plt.tight_layout()
+    plt.savefig("diversity.png", dpi=200)
+    plt.close()
+
+    print("Saved results_30_trials.csv, convergence.png, boxplot.png, and diversity.png.")
 
 
 #Tests only runs if this script is the main
